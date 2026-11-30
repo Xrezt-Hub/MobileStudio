@@ -5,6 +5,7 @@ import android.util.Xml
 import com.exampletest.mobilestudiotest.model.*
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 object RbxXmlReader {
     private class XNode(val name: String, val attrs: Map<String, String>) {
@@ -16,11 +17,14 @@ object RbxXmlReader {
     }
 
     fun read(bytes: ByteArray): RbxDocument {
+        var fixups = 0
+        val clean = sanitize(bytes) { fixups++ }
         val p = Xml.newPullParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        p.setInput(ByteArrayInputStream(bytes), null)
+        p.setInput(ByteArrayInputStream(clean), null)
         val root = parseTree(p) ?: throw RbxFormatException("Empty XML")
         val warnings = ArrayList<String>()
+        if (fixups > 0) warnings.add("Repaired $fixups malformed character(s) in the XML while loading")
         val refs = HashMap<String, Instance>()
         val pending = ArrayList<Triple<Instance, String, String>>()
         val shared = HashMap<String, ByteArray>()
@@ -173,5 +177,70 @@ object RbxXmlReader {
         "-INF" -> Float.NEGATIVE_INFINITY
         "NAN" -> Float.NaN
         else -> 0f
+    }
+
+    private val AMP = '&'.code.toByte()
+    private val SEMI = ';'.code.toByte()
+    private val HASH = '#'.code.toByte()
+    private val CDATA_START = "<![CDATA[".toByteArray(Charsets.US_ASCII)
+    private val CDATA_END = "]]>".toByteArray(Charsets.US_ASCII)
+    private val NAMED_ENTITIES = arrayOf("amp;", "lt;", "gt;", "apos;", "quot;").map { it.toByteArray(Charsets.US_ASCII) }
+
+    /**
+     * Some place/model files in the wild (hand-edited, hex-patched, or produced by a third-party
+     * tool) are missing-well-formed: a lone `&` that isn't `&amp;`/`&#123;`/etc, or a stray
+     * control byte that XML 1.0 never allows. Android's strict Expat-backed parser throws
+     * "unterminated entity ref" / "not well-formed" on these and refuses the whole file, where
+     * real Roblox Studio is more forgiving. Rewrite just the offending bytes so the rest of the
+     * (otherwise valid) file still loads. Leaves `<![CDATA[ ... ]]>` sections untouched, since a
+     * literal `&` there is already legal and escaping it would corrupt the content.
+     */
+    internal inline fun sanitize(src: ByteArray, onFix: () -> Unit): ByteArray {
+        val out = ByteArrayOutputStream(src.size + 64)
+        var i = 0
+        var inCdata = false
+        while (i < src.size) {
+            val b = src[i]
+            val v = b.toInt() and 0xFF
+            if ((v in 0x00..0x08) || v == 0x0B || v == 0x0C || (v in 0x0E..0x1F)) {
+                i++; onFix(); continue // byte XML 1.0 forbids outright; drop it
+            }
+            if (!inCdata && matchesAt(src, i, CDATA_START)) { out.write(CDATA_START); i += CDATA_START.size; inCdata = true; continue }
+            if (inCdata) {
+                if (matchesAt(src, i, CDATA_END)) { out.write(CDATA_END); i += CDATA_END.size; inCdata = false }
+                else { out.write(v); i++ }
+                continue
+            }
+            if (b == AMP && !isValidEntityAt(src, i)) { out.write(AMP_ESCAPED); i++; onFix(); continue }
+            out.write(v); i++
+        }
+        return out.toByteArray()
+    }
+
+    private val AMP_ESCAPED = "&amp;".toByteArray(Charsets.US_ASCII)
+
+    private fun matchesAt(src: ByteArray, at: Int, pattern: ByteArray): Boolean {
+        if (at + pattern.size > src.size) return false
+        for (j in pattern.indices) if (src[at + j] != pattern[j]) return false
+        return true
+    }
+
+    /** src[ampIdx] is '&'; true if it starts a well-formed entity/char reference ending in ';'. */
+    private fun isValidEntityAt(src: ByteArray, ampIdx: Int): Boolean {
+        for (name in NAMED_ENTITIES) if (matchesAt(src, ampIdx + 1, name)) return true
+        var j = ampIdx + 1
+        if (j >= src.size || src[j] != HASH) return false
+        j++
+        val hex = j < src.size && (src[j] == 'x'.code.toByte() || src[j] == 'X'.code.toByte())
+        if (hex) j++
+        val digitsStart = j
+        val limit = minOf(src.size, ampIdx + 12)
+        while (j < limit && src[j] != SEMI) {
+            val c = (src[j].toInt() and 0xFF).toChar()
+            val ok = if (hex) c.isDigit() || c in 'a'..'f' || c in 'A'..'F' else c.isDigit()
+            if (!ok) return false
+            j++
+        }
+        return j > digitsStart && j < src.size && src[j] == SEMI
     }
 }
