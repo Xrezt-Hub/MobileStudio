@@ -513,10 +513,15 @@ class SceneRenderer(private val studio: Studio) : GLSurfaceView.Renderer {
             "Low" -> 0.5f; "Medium" -> 1f; "High" -> 1.8f; "Ultra" -> 3f
             else -> {
                 // Automatic: back off when the frame rate drops, push further when there's headroom.
+                // Badly below target (<15fps) steps down harder and checks twice as often, so a
+                // heavy place settles at a sustainable draw distance in ~2s instead of crawling
+                // there in small 20% steps every 1.5s (~6s) while it stays unplayably slow.
                 qualityTimer += dt
-                if (qualityTimer > 1.5f && frames > 60) {
+                val interval = if (fps in 1f..15f) 0.75f else 1.5f
+                if (qualityTimer > interval && frames > 60) {
                     qualityTimer = 0f
-                    if (fps in 1f..24f) quality = (quality * 0.8f).coerceAtLeast(0.5f)
+                    if (fps in 1f..15f) quality = (quality * 0.55f).coerceAtLeast(0.5f)
+                    else if (fps in 15f..24f) quality = (quality * 0.8f).coerceAtLeast(0.5f)
                     else if (fps > 45f) quality = (quality * 1.12f).coerceAtMost(2.2f)
                 }
                 quality
@@ -773,13 +778,19 @@ class SceneRenderer(private val studio: Studio) : GLSurfaceView.Renderer {
                 com.exampletest.mobilestudiotest.ui.ViewportView.depthBits))
             cpuAcc = 0f; cpuN = 0; tSim = 0f; tUpd = 0f; tShadow = 0f; tDraw = 0f
         }
-        // On slow GPUs (low-end phones, software-rendered emulators) continuous 3D rendering can
-        // starve the UI's own renderer until Android reports "not responding". When frames are
-        // slow, finish this frame's GPU work and pause briefly so the UI gets a turn.
+        // On truly slow GPUs (low-end phones, software-rendered emulators) continuous 3D
+        // rendering can starve the UI's own renderer until Android reports "not responding".
+        // GLSurfaceView already renders on its own thread, so a heavy-but-playable scene (15-25
+        // fps on a big place) never needs help here - this is only a last resort for near-freeze
+        // frame times, and it should never add more delay than it has to on top of an already
+        // slow frame. (Previously this triggered under ~22fps and added up to 40ms of its own
+        // sleep on top, which made a merely heavy scene feel locked at a much lower fps than the
+        // GPU could actually sustain; the "Automatic" render-distance quality adapter above is
+        // what should be doing the heavy lifting for that case.)
         slowAvg = slowAvg * 0.9f + dt * 0.1f
-        if (slowAvg > 0.045f) {
+        if (slowAvg > 0.09f) {
             GLES20.glFinish()
-            try { Thread.sleep((slowAvg * 1000f * 0.35f).toLong().coerceIn(8L, 40L)) } catch (_: InterruptedException) {}
+            try { Thread.sleep((slowAvg * 1000f * 0.15f).toLong().coerceIn(2L, 16L)) } catch (_: InterruptedException) {}
         }
     }
 
