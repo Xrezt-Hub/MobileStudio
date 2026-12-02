@@ -1,7 +1,10 @@
-name: Build APK
+name: Build and test
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main, mobile-studio-rewrite]
+  pull_request:
 
 jobs:
   build:
@@ -17,10 +20,13 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Build debug APK
+      - name: Unit tests
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:

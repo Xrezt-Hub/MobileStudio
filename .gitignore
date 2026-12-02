@@ -24,10 +24,6 @@ keystore.properties
 *.pem
 .env
 
-# --- Roblox's material textures + studs atlas (not ours to redistribute) ---
-# The app runs fine without them (procedural materials and studs).
-app/src/main/assets/materials/
-
 # --- OS junk ---
 .DS_Store
 Thumbs.db

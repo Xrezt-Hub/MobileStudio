@@ -1,11 +1,5 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Studio-style dark theme -->
-    <style name="Base.Theme.Mobilestudiotest" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#0E7ACE</item>
-        <item name="colorAccent">#0E7ACE</item>
-        <item name="android:windowBackground">#2E2E2E</item>
-        <item name="android:colorBackground">#2E2E2E</item>
-    </style>
-
-    <style name="Theme.Mobilestudiotest" parent="Base.Theme.Mobilestudiotest" />
+<resources>
+    <!-- Colors are applied from the in-app palette (ui/Palette.kt); this only supplies the base
+         widget styling. Day/night is switched at runtime from Settings. -->
+    <style name="Theme.MobileStudio" parent="Theme.Material3.DayNight.NoActionBar" />
 </resources>

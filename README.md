@@ -1,99 +1,79 @@
 # Mobile Studio
 
-Edit/Publish Roblox games from your mobile device.
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/0203df09-abc7-4cc3-9ba6-e6c28b066da5" width="48%" />
-  <img src="https://github.com/user-attachments/assets/b1179fe0-5fc8-4210-a5e8-b4f0c89a0b52" width="48%" />
-  <img src="https://github.com/user-attachments/assets/e6dda4c8-be36-4acc-ae28-f72198e4a4e8" width="48%" />
-</p>
-You are able to do almost anything that the real desktop computer studio can do, but instead, all from your mobile device. There are still many issues and missing things, and many more things that need to be done. But for now, you can do most things. This works offline too.
+**Roblox Development Environment** for Android: write Luau scripts for Roblox on your phone.
 
 > Not affiliated with, endorsed by, or sponsored by Roblox Corporation.
 
-- **Download:** [latest builds on MediaFire](https://www.mediafire.com/folder/33xwlczg9fxs1/mobile+studio)
-- **Videos:** [youtube.com/@fiowwwys](https://www.youtube.com/@fiowwwys/featured)
+This is an early, honest foundation (Phase 1). It is a native Android app (Kotlin, no WebView). Only
+the features listed under **Working** exist; everything else is on the roadmap and is **not** in the app.
 
-## Features
+## Status
 
-- Open and save `.rbxl` / `.rbxm` places and models; Explorer, Properties, Toolbox (Creator Store) and Output panels you can dock or float
-- Build with move / scale / rotate tools, unions, terrain (generate biomes, sculpt, paint) and lighting effects
-- Luau scripting with a command bar, autocomplete and a sandboxed runtime; playtest with R6/R15 characters, animations, emotes, teams and spawns
-- Runs many Studio plugins (F3X, Archimedes and others)
-- Sign in to Roblox to open your games, use your avatar, and publish (Open Cloud)
-- **AI Assistant:** chat with Claude to build in your place, using your own Anthropic API key, plus an MCP server so other AI apps can connect
+| Area | Status |
+|---|---|
+| Dashboard: welcome, templates, recent projects, recent scripts, developer links | Implemented |
+| Project manager: create, rename, delete, duplicate, export/import `.zip`, backups, recents | Implemented |
+| Luau editor: syntax highlighting, line numbers, tabs, find & replace, auto-indent, bracket matching, error markers, formatter, autocomplete chips, autosave, import/export, clipboard, key toolbar | Implemented |
+| ServerScript / LocalScript / ModuleScript | Implemented (stored as `.server.luau`, `.client.luau`, `.luau`) |
+| Settings: Dark / Light / AMOLED, accent colour, font size, indent, autocomplete, autosave delay, storage, About | Implemented |
+| `.rbxl` / `.rbxlx` import | **Not yet** (needs a Roblox file parser; Phase 2) |
+| Explorer, Properties, 3D viewport, Part/Terrain editor | **Not yet** (Phases 2–3) |
+| AI assistant, console/validation tools, asset manager, plugins | **Not yet** (Phase 4) |
+| Playtest | **Not available**: there is no execution environment for Roblox games on Android |
+| Update checker | **Not yet** |
 
-See the in-app **Update Log** (`app/src/main/java/.../ui/UpdateLog.kt`) for the full list.
+### Honest limits
 
-## FAQ
+- **Error checking is structural**, not a type checker: it finds unterminated strings/comments, mismatched
+  brackets and unbalanced `function/if/do/repeat` blocks. A script it accepts can still be wrong.
+- **Autocomplete** uses a curated list (keywords, Roblox globals, common libraries/services) plus words in
+  the script. It is not the full Roblox API.
+- **"Glass" panels** are translucent fills with hairline borders, not real background blur (not available on
+  all supported Android versions).
+- Projects live in app-private storage. Use **Export** to keep a copy; uninstalling the app removes them.
 
-### How did you make this?
-I created this with Android Studio and Claude Code, which did require computer. Would you rather have waited way longer for someone to create ALL of this, or use it now? This might have taken months or years to get this far if no AI was used. https://x.com/ashen_one/status/2123230920626884849
+## Project format
 
-### Is this safe?
-Ya. The full source code is right here in this repo, so anyone can check what it does.
+A project is a folder of plain files, using the same suffix convention as Rojo:
 
-### Will I get banned for using this?
-I doubt it, it's using something similar to the Roblox game Studio Lite to publish/save/edit your games. I've been using on my main account for over a week now and no issues. I've been creating, publishing, saving, editing.
+```
+<project>/project.properties
+<project>/src/ServerScriptService/Main.server.luau     Script
+<project>/src/StarterPlayerScripts/Client.client.luau  LocalScript
+<project>/src/ReplicatedStorage/Shared.luau            ModuleScript
+```
 
-### iOS support wen?
-I don't really use iOS anymore, but I will try to make an iOS version soon. I have heard that someone used an Android emulator to install it on their iOS device, so you could probably do that for now.
+Export produces a `.zip` of that folder. Importing accepts those zips (or any zip containing `.lua`/`.luau`
+files; path traversal and oversized archives are rejected).
 
-If you still don't feel comfortable using it, that's understandable, but you can always use a guest account or make a brand new account for this if you want to use it.
+## Architecture
 
-Anyways, enjoy❤
+```
+app/src/main/java/com/mobilestudio/app/
+  core/   ProjectStore (pure java.io, unit-tested), AppSettings
+  luau/   LuauLexer, LuauChecker, LuauFormatter, Completions   (pure Kotlin, unit-tested)
+  ui/     DashboardActivity, EditorActivity, SettingsActivity, CodeEditText, Palette, Ui
+```
+
+`core/ProjectStore` and everything in `luau/` have no Android dependencies, so they are tested on the JVM.
 
 ## Building
 
-Requirements:
-
-- A recent Android Studio (the project uses Android Gradle Plugin 9.5 and compile SDK 37)
-- JDK 25 (Gradle downloads it automatically through the toolchain settings if you don't have it)
-
-Open the folder in Android Studio and press **Run**, or from a terminal:
+Requirements: Android Studio (AGP 9.5, compile SDK 37) and JDK 25 (Gradle can fetch it).
 
 ```sh
-./gradlew :app:assembleDebug        # macOS / Linux
-gradlew.bat :app:assembleDebug      # Windows
+./gradlew :app:testDebugUnitTest   # JVM tests
+./gradlew :app:assembleDebug       # APK in app/build/outputs/apk/debug/
 ```
 
-Android Studio creates `local.properties` (your SDK path) on first open. It's machine-specific and
-ignored by git.
+## Roadmap
 
-### Tests
-
-`gradlew :app:testDebugUnitTest` runs the JVM tests. Tests that need real Roblox files (meshes,
-places, plugins) are skipped unless you point their environment variable at your own samples,
-for example `RBX_SAMPLES`, `MESH_SAMPLES` or `PLUGIN_DUMP`. Each test file says which one it reads.
-
-## Material textures (not included)
-
-Roblox's material textures and studs texture aren't in this repository, because they belong to
-Roblox. Without them the app draws its own procedural materials and studs.
-
-For a **personal** build you can add copies from your own Roblox Studio install to
-`app/src/main/assets/materials/`:
-
-```
-materials/modern/<material>_c.jpg     color map   (e.g. brick_c.jpg)
-materials/modern/<material>_n.jpg     normal map  (e.g. brick_n.jpg; plastic only needs plastic_n.jpg)
-materials/pre2022/<material>_c.jpg / _n.jpg
-materials/surfaces.png                R = studs, G = weld/glue, B = inlet
-```
-
-Material names are listed in `render/MaterialTextures.kt`. This folder is git-ignored. Don't
-publish APKs built with these files.
-
-## Privacy
-
-- Your Roblox sign-in is stored only on the device and sent only to Roblox. It's excluded from
-  Android backups.
-- Your Anthropic API key (AI Assistant) is stored only on the device and sent only to Anthropic.
-- Scripts and plugins run in a sandbox; HTTP requests from them ask before contacting a new site.
+1. **Phase 1 (this branch):** foundation, dashboard, project manager, Luau editor.
+2. **Phase 2:** Explorer, Properties editor, `.rbxlx` parsing (then `.rbxl` binary).
+3. **Phase 3:** 3D viewport (OpenGL ES), camera, part editor, transforms.
+4. **Phase 4:** AI assistant (user-supplied API key, stored on device only), validation/console, assets, plugins.
+5. **Phase 5:** performance pass, animations, accessibility, release prep.
 
 ## License
 
-The source code is released under the [MIT License](LICENSE). The bundled fonts have their own
-licenses (SIL OFL 1.1, Apache 2.0 and the Ubuntu Font Licence); see
-[licenses/fonts](licenses/fonts/README.md).
-
-"Roblox" and "Roblox Studio" are trademarks of Roblox Corporation.
+MIT, see [LICENSE](LICENSE).
